@@ -337,6 +337,331 @@ h1{margin:2px 0 6px}
   p.parentNode.insertBefore(c, p.nextSibling);
  });
 }catch(e){}})();</script>
+<!--NUVOLA--><script>
+/* Registry / repository / CDN: la nuvola È il riquadro. Interno semitrasparente, bordo netto, lobi che respirano.
+   Sostituisce: l'icona cloud (con o senza riquadro), i riquadri con il logo di un registry, le sagome-nuvola di lib.cloud(). */
+(function(){
+  "use strict";
+  var NS = "http://www.w3.org/2000/svg";
+  var svgs = document.querySelectorAll("svg"), radice = document.getElementById("svg") || svgs[0];
+  if (!radice || window.__nuvole) return;
+  window.__nuvole = true;
+  var LOBI = [[18,39,14,0], [36,28,17,-1.7], [59,21,20,-.8], [81,35,15,-2.2], [68,40,13,-.3], [43,40,14,-1.2]];
+  var SOLO = /^(cloud|nuv)$/, LOGO = /^(quay|reg|hub)$/;
+
+  function el(n, a, dentro){ var e = document.createElementNS(NS, n); for (var k in a) e.setAttribute(k, a[k]); if (dentro) dentro.appendChild(e); return e; }
+  function num(e, k){ return parseFloat(e.getAttribute(k)) || 0; }
+  function forme(g, extra){
+    var r = el("rect", {x:18, y:30, width:63, height:22, rx:8}, g); if (extra) extra(r);
+    LOBI.forEach(function(l){ var c = el("circle", {cx:l[0], cy:l[1], r:l[2]}, g); c.style.animationDelay = l[3] + "s"; if (extra) extra(c); });
+  }
+
+  var css = document.createElement("style");
+  css.textContent = ".nuv-c circle{transform-box:fill-box;transform-origin:center;animation:respiro 2.6s ease-in-out infinite alternate}" +
+    "@keyframes respiro{from{transform:scale(.9)}to{transform:scale(1.1)}}" +
+    "@media (prefers-reduced-motion:reduce){.nuv-c circle{animation:none}}";
+  document.head.appendChild(css);
+
+  /* maschera comune: lascia vedere solo ciò che sta fuori dall'unione dei lobi */
+  var defs = el("defs", {}, radice);
+  var mk = el("mask", {id:"nuvola-fuori", maskUnits:"userSpaceOnUse", x:-40, y:-40, width:180, height:140}, defs);
+  el("rect", {x:-40, y:-40, width:180, height:140, fill:"#fff"}, mk);
+  forme(el("g", {"class":"nuv-c", fill:"#000"}, mk));
+
+  function nuvola(x, y, w, h, colore){
+    var g = el("g", {"class":"nuv-c nuvola", transform:"translate(" + x + "," + y + ") scale(" + w / 100 + "," + h / 62 + ") translate(0,4)"});
+    forme(el("g", {fill:colore, opacity:".13"}, g));
+    var bordo = el("g", {mask:"url(#nuvola-fuori)", fill:"none", stroke:colore, "stroke-width":6, "stroke-linejoin":"round"}, g);
+    forme(bordo, function(e){ e.setAttribute("vector-effect", "non-scaling-stroke"); });
+    return g;
+  }
+  function colore(rect){
+    var s = rect && rect.getAttribute("stroke");
+    return !s || s === "none" || /--line|#3A3D42/i.test(s) ? "#4DA3FF" : s;
+  }
+  function largo(t){
+    var f = num(t, "font-size") || 13;
+    return t.textContent.length * f * 0.57;
+  }
+  function scatola(e){
+    if (e.tagName === "text"){
+      var f = num(e, "font-size") || 13, l = largo(e), a = e.getAttribute("text-anchor"), x = num(e, "x");
+      var x0 = a === "middle" ? x - l / 2 : a === "end" ? x - l : x;
+      return [x0, num(e, "y") - f * 0.85, x0 + l, num(e, "y") + f * 0.25];
+    }
+    return [num(e, "x"), num(e, "y"), num(e, "x") + num(e, "width"), num(e, "y") + num(e, "height")];
+  }
+  function unione(a){ return a.reduce(function(u, b){ return [Math.min(u[0], b[0]), Math.min(u[1], b[1]), Math.max(u[2], b[2]), Math.max(u[3], b[3])]; }); }
+  function dentro(a, b){ return a[0] >= b[0] - 2 && a[1] >= b[1] - 2 && a[2] <= b[2] + 2 && a[3] <= b[3] + 2; }
+  function sposta(e, dx, dy){
+    e.setAttribute("x", num(e, "x") + dx); e.setAttribute("y", num(e, "y") + dy);
+    Array.prototype.forEach.call(e.querySelectorAll("tspan"), function(t){
+      if (t.hasAttribute("x")) t.setAttribute("x", num(t, "x") + dx);
+      if (t.hasAttribute("y")) t.setAttribute("y", num(t, "y") + dy);
+    });
+  }
+
+  /* mai un figlio in più dentro .scene: fuoco.json e aggiungi.json contano i figli */
+  function metti(n, prima){
+    var p = prima.parentNode;
+    if (p.classList && p.classList.contains("scene")){
+      var g = el("g", {}); p.replaceChild(g, prima); g.appendChild(n); g.appendChild(prima);
+    } else p.insertBefore(n, prima);
+  }
+  var SAGOMA = 'path[d*="C182,40 198,58 193,82"]';
+  function riquadroSagoma(p){
+    var t = /translate\(([-\d.]+)[, ]+([-\d.]+)\)\s*scale\(([-\d.]+)[, ]+([-\d.]+)\)/.exec(p.parentNode.getAttribute("transform") || "");
+    return t && [+t[1], +t[2], +t[1] + 200 * t[3], +t[2] + 125 * t[4]];
+  }
+
+  /* due elementi si vedono insieme? (stessi passi) */
+  function vive(a, b){
+    var p = a.closest(".st"), q = b.closest(".st");
+    return !p || !q || (+p.getAttribute("data-f") <= +q.getAttribute("data-t") && +q.getAttribute("data-f") <= +p.getAttribute("data-t"));
+  }
+
+  Array.prototype.forEach.call(svgs, function(svg){
+    Array.prototype.forEach.call(svg.querySelectorAll("image[data-i]"), function(img){
+      var k = img.getAttribute("data-i"), soloNuvola = SOLO.test(k);
+      if (!soloNuvola && !LOGO.test(k)) return;
+      var scena = img.closest(".scene") || svg, mio = scatola(img), area = (mio[2] - mio[0]) * (mio[3] - mio[1]);
+      var gia = Array.prototype.some.call(scena.querySelectorAll(SAGOMA), function(p){
+        var b = riquadroSagoma(p), mx = (mio[0] + mio[2]) / 2, my = (mio[1] + mio[3]) / 2;
+        return b && mx > b[0] && mx < b[2] && my > b[1] && my < b[3] && vive(img, p); });
+      if (gia){ if (soloNuvola) img.style.display = "none"; return; }   /* è già dentro una nuvola */
+      /* il riquadro: il più piccolo rettangolo "vero" che racchiude l'icona */
+      var card = null, cb = null;
+      Array.prototype.forEach.call(scena.querySelectorAll("rect"), function(r){
+        var b = scatola(r), w = b[2] - b[0], h = b[3] - b[1];
+        if (!vive(img, r) || !dentro(mio, b) || w > 340 || h > 230 || w * h > Math.max(area * 9, 26000)) return;
+        if (r.getAttribute("fill") === "#fff" || r.getAttribute("fill") === "none" && !r.getAttribute("stroke")) return;
+        if (Array.prototype.some.call(scena.querySelectorAll("image"), function(o){
+              return o !== img && vive(img, o) && dentro(scatola(o), b) && Math.abs(num(o, "x") - num(img, "x")) > 4; })) return;
+        if (!cb || w * h < (cb[2] - cb[0]) * (cb[3] - cb[1])){ card = r; cb = b; }
+      });
+      var gruppo = img.closest(".st") || img.parentNode;
+      var zona = cb || [mio[0] - 40, mio[1] - 10, mio[2] + 40, mio[3] + 44];
+      /* contenuto: icona e scritte che stanno nel riquadro (o nel gruppo dell'icona) */
+      var testi = Array.prototype.filter.call((cb ? scena : gruppo).querySelectorAll("text"), function(t){
+        var b = scatola(t), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+        return vive(img, t) && cx >= zona[0] && cx <= zona[2] && cy >= zona[1] && cy <= zona[3];
+      });
+      var cose = testi.slice();
+      if (!soloNuvola){
+        var fondi = Array.prototype.filter.call(scena.querySelectorAll("rect"), function(r){
+          return /^(#fff|#ffffff|white)$/i.test(r.getAttribute("fill") || "") && vive(img, r) && dentro(mio, scatola(r)); });
+        if (!fondi.length && /^(quay|reg)$/.test(k)){       /* logo scuro: serve il fondo chiaro */
+          var f = el("rect", {x:mio[0] - 6, y:mio[1] - 3, width:mio[2] - mio[0] + 12, height:mio[3] - mio[1] + 6, rx:7, fill:"#fff"});
+          metti(f, img); fondi = [f];
+        }
+        /* il fondo chiaro non deve coprire le scritte sotto il logo */
+        var sotto = testi.filter(function(t){ var b = scatola(t); return (b[1] + b[3]) / 2 > (mio[1] + mio[3]) / 2; });
+        if (sotto.length){
+          var manca = mio[3] + 7 - Math.min.apply(null, sotto.map(function(t){ return scatola(t)[1]; }));
+          if (manca > 0) sotto.forEach(function(t){ sposta(t, 0, manca); });
+        }
+        cose = cose.concat(fondi, [img]);
+      }
+      var c = cose.length ? unione(cose.map(scatola)) : null;
+      var cw = c ? c[2] - c[0] : 0, ch = c ? c[3] - c[1] : 0;
+      var base = cb || (c ? unione([mio, c]) : mio);
+      var W = Math.max(base[2] - base[0], cw / 0.74, 70), H = Math.max((base[3] - base[1]) * (cb ? 1.08 : 1.2), ch / 0.54, 46);
+      var cx = (base[0] + base[2]) / 2, cy = (base[1] + base[3]) / 2, x = cx - W / 2, y = cy - H / 2;
+      var n = nuvola(x, y, W, H, colore(card));
+      var primo = card || img;
+      metti(n, primo);
+      if (card) card.style.display = "none";
+      if (soloNuvola){
+        img.style.display = "none";
+        Array.prototype.forEach.call(img.parentNode.querySelectorAll('rect[fill="#fff"]'), function(r){ if (dentro(mio, scatola(r))) r.style.display = "none"; });
+      }
+      if (c){ var dx = cx - (c[0] + c[2]) / 2, dy = y + H * 0.61 - (c[1] + c[3]) / 2; cose.forEach(function(e){ sposta(e, dx, dy); }); }
+    });
+    /* sagome-nuvola già disegnate */
+    Array.prototype.forEach.call(svg.querySelectorAll(SAGOMA), function(p){
+      var g = p.parentNode, b = riquadroSagoma(p);
+      if (!b) return;
+      g.removeAttribute("transform");
+      g.insertBefore(nuvola(b[0], b[1], b[2] - b[0], b[3] - b[1], p.getAttribute("stroke") || "#4DA3FF"), p);
+      p.style.display = "none";
+    });
+  });
+})();
+</script><!--/NUVOLA-->
+<!--TERMINALE--><script>
+/* Comandi nei riquadri: sintassi colorata e scrittura con cursore.
+   Riconosce sia il prompt separato + un <text> per carattere, sia la riga intera "$ comando". */
+(function(){
+  "use strict";
+  var svg = document.getElementById("svg"); if (!svg || window.__term) return;
+  var NS = "http://www.w3.org/2000/svg";
+  var C = {prompt:"#8BE28B", cmd:"#5BC25B", opt:"#4DA3FF", str:"#F2C14E", va:"#C792EA",
+           op:"#FF7B72", path:"#56D4C4", com:"#7D848E", txt:"#ECEFF3"};
+  var PROMPT = /^(\[[^\]]*\])?[$#]$/, INTERA = /^((?:\[[^\]]*\])?[$#]\s+)\S/;
+  var NOTI = /^(sudo|su|dnf|yum|rpm|systemctl|journalctl|podman|oc|kubectl|ssh|scp|cat|ls|cd|cp|mv|rm|mkdir|echo|grep|find|vim|vi|useradd|usermod|userdel|groupadd|groupmod|passwd|chage|chmod|chown|mount|umount|lsblk|parted|pvcreate|vgcreate|lvcreate|lvextend|mkfs\S*|swapon|nmcli|ip|ss|firewall-cmd|semanage|restorecon|setenforce|getenforce|setsebool|getsebool|chronyc|timedatectl|hostnamectl|subscription-manager|rhc|flatpak|curl|tar|ps|top|kill|ausearch|sealert|exportfs|grubby|reboot|touch|head|tail|less|man|id|whoami|logger|umask|ln)$/;
+
+  function colora(s){
+    var col = [], re = /(\s+)|("[^"]*"?|'[^']*'?)|(\$\{?\w+\}?|\$\()|(\|\||&&|>>|2>&1|[|;<>&\\()])|([^\s"'$|;<>&\\()]+)|(.)/g, m;
+    var comando = true, commento = false;
+    while ((m = re.exec(s))){
+      var t = m[0], c = C.txt;
+      if (commento || (t.charAt(0) === "#" && m[5])){ commento = true; c = C.com; }
+      else if (m[2]){ c = C.str; comando = false; }
+      else if (m[3]){ c = C.va; }
+      else if (m[4]){ c = C.op; if (/^(\||\|\||&&|;|\()$/.test(t)) comando = true; }
+      else if (m[5]){
+        if (comando){ c = C.cmd; comando = (t === "sudo"); }
+        else if (t.charAt(0) === "-") c = C.opt;
+        else if (/^(\/|~|\.\.?\/)|\/\w/.test(t)) c = C.path;
+      }
+      for (var i = 0; i < t.length; i++) col.push(c);
+    }
+    return col;
+  }
+
+  function x(e){ return parseFloat(e.getAttribute("x")) || 0; }
+  function y(e){ return parseFloat(e.getAttribute("y")) || 0; }
+  function corpo(e){ return parseFloat(e.getAttribute("font-size")) || 15; }
+
+  /* le pagine che disegnavano già un cursore finto: ne resta uno solo, quello vero */
+  Array.prototype.forEach.call(svg.querySelectorAll(".scene text"), function(t){
+    if (/^[▮█▌]$/.test(t.textContent.trim())) t.style.display = "none";
+  });
+
+  /* Una riga = {pezzi:[elementi da scoprire], testi:[...], stato:[.st], scena} */
+  var righe = [];
+  Array.prototype.forEach.call(svg.querySelectorAll(".scene"), function(scena){
+    var testi = Array.prototype.slice.call(scena.querySelectorAll("text")), usati = new Set();
+    function st(e){ return e.closest(".st"); }
+    function chiave(e){ var g = st(e); return g ? g.getAttribute("data-f") + "-" + g.getAttribute("data-t") : "-"; }
+
+    testi.forEach(function(p, i){
+      if (usati.has(p)) return;
+      var s = p.textContent, intera = INTERA.exec(s);
+      if (PROMPT.test(s.trim())){
+        /* prompt separato: i caratteri sono i <text> successivi sulla stessa riga */
+        var car = [], cw = corpo(p) * 0.6, atteso = null, k = chiave(p);
+        for (var j = i + 1; j < testi.length; j++){
+          var e = testi[j], n = e.textContent.length;
+          if (Math.abs(y(e) - y(p)) > 1 || chiave(e) !== k || e.getAttribute("text-anchor") === "middle") break;
+          if (atteso !== null && (x(e) < atteso - cw * 0.6 || x(e) > atteso + cw * 6)) break;
+          if (PROMPT.test(e.textContent.trim())) break;
+          car.push(e); atteso = x(e) + n * cw;
+        }
+        if (!car.length) return;
+        var cmd = "", fine = null;
+        car.forEach(function(e){
+          if (fine !== null) cmd += " ".repeat(Math.max(0, Math.round((x(e) - fine) / cw)));
+          e._da = cmd.length; cmd += e.textContent; fine = x(e) + e.textContent.length * cw;
+        });
+        var col = colora(cmd);
+        p.setAttribute("fill", C.prompt);
+        car.forEach(function(e){ usati.add(e); });
+        var pezzi = [];
+        car.forEach(function(e){
+          var t = e.textContent;
+          if (t.length === 1){ e.setAttribute("fill", col[e._da]); pezzi.push(e); }
+          else spezza(e, col.slice(e._da, e._da + t.length), 0).forEach(function(q){ pezzi.push(q); });
+        });
+        car.forEach(function(e){ var g = st(e); if (g) g.style.transition = "none"; });
+        righe.push({pezzi:pezzi, prompt:p, scena:scena, testo:cmd, y:y(p), x:x(p)});
+      } else if (intera && (s.indexOf("$") === intera[1].search(/[$#]/) || NOTI.test(s.slice(intera[1].length).split(/\s/)[0]))){
+        var n0 = intera[1].length, c2 = colora(s.slice(n0));
+        var tutti = [];
+        for (var a = 0; a < n0; a++) tutti.push(C.prompt);
+        var spez = spezza(p, tutti.concat(c2), n0);
+        righe.push({pezzi:spez, prompt:p, scena:scena, testo:s.slice(n0), y:y(p), x:x(p)});
+      }
+    });
+  });
+  window.__term = righe.map(function(r){ return r.testo; });
+  if (!righe.length) return;
+
+  /* divide un <text> in un <tspan> per carattere; restituisce quelli da scoprire (dopo il prompt) */
+  function spezza(t, col, salta){
+    var s = t.textContent, out = [];
+    t.textContent = "";
+    t.setAttribute("xml:space", "preserve");
+    for (var i = 0; i < s.length; i++){
+      var q = document.createElementNS(NS, "tspan");
+      q.textContent = s.charAt(i); q.setAttribute("fill", col[i] || C.txt);
+      t.appendChild(q);
+      if (i >= salta) out.push(q);
+    }
+    return out;
+  }
+
+  function visibile(r){
+    if (!r.scena.classList.contains("cur")) return false;
+    var g = r.prompt.closest(".st");
+    return !g || g.classList.contains("on");
+  }
+
+  var cursore = document.createElementNS(NS, "rect");
+  cursore.setAttribute("class", "term-cursore");
+  cursore.setAttribute("fill", "#ECEFF3");
+  var css = document.createElement("style");
+  css.textContent = ".term-cursore{animation:termblink 1s steps(1) infinite}.term-cursore.scrive{animation:none}@keyframes termblink{50%{opacity:0}}";
+  document.head.appendChild(css);
+
+  var coda = [], timer = null, prima = [];
+
+  function scopri(r, si){ r.pezzi.forEach(function(e){ if (si) e.removeAttribute("fill-opacity"); else e.setAttribute("fill-opacity", "0"); }); }
+
+  /* cursore dopo i primi n caratteri della riga */
+  function metti(r, n){
+    try {
+    var p = r.prompt, h = corpo(p), cw = h * 0.6, e = n ? r.pezzi[n - 1] : null, cx, cy = r.y;
+    if (e && e.tagName === "text"){ cx = x(e) + cw; cy = y(e); }
+    else if (e){ var fine = e.parentNode.getEndPositionOfChar(Array.prototype.indexOf.call(e.parentNode.childNodes, e)); cx = fine.x; cy = fine.y; }
+    else if (r.pezzi[0].tagName === "text") cx = x(r.pezzi[0]);
+    else cx = r.pezzi[0].parentNode.getStartPositionOfChar(Array.prototype.indexOf.call(r.pezzi[0].parentNode.childNodes, r.pezzi[0])).x;
+    cursore.setAttribute("x", cx + 1); cursore.setAttribute("y", cy - h * 0.82);
+    cursore.setAttribute("width", cw * 0.95); cursore.setAttribute("height", h * 1.05);
+    var casa = p.closest(".st") ? p.closest(".st").parentNode : p.parentNode;
+    if (cursore.parentNode !== casa || casa.lastChild !== cursore) casa.appendChild(cursore);
+    } catch (err) { cursore.remove(); }     /* testo non ancora disegnato: niente cursore */
+  }
+
+  function avanti(){
+    var r = coda[0];
+    if (!r){ cursore.classList.remove("scrive"); return; }
+    if (r.n === undefined) r.n = 0;
+    cursore.classList.add("scrive");
+    metti(r, r.n);
+    if (r.n >= r.pezzi.length){
+      coda.shift(); delete r.n;
+      if (!coda.length){ cursore.classList.remove("scrive"); return; }
+      timer = setTimeout(avanti, 350); return;
+    }
+    var totale = coda.reduce(function(s, q){ return s + q.pezzi.length; }, 0);
+    var passo = Math.max(14, Math.min(75, 3000 / r.pezzi.length, 3500 / totale));
+    timer = setTimeout(function(){ r.pezzi[r.n].removeAttribute("fill-opacity"); r.n++; avanti(); }, r.n ? passo : 450);
+  }
+
+  function firma(r){ return r.x + "," + r.y + "," + r.testo; }
+
+  function aggiorna(){
+    var ora = righe.filter(visibile);
+    if (ora.length === prima.length && ora.every(function(r, i){ return r === prima[i]; })) return;
+    var gia = prima.filter(function(r){ return !coda.includes(r); }).map(firma);
+    var scena = prima.length && ora.length && prima[0].scena === ora[0].scena;
+    clearTimeout(timer);
+    coda.forEach(function(r){ delete r.n; });
+    righe.forEach(function(r){ scopri(r, true); });
+    coda = ora.filter(function(r){ return !(scena && gia.includes(firma(r))); })
+              .sort(function(a, b){ return a.y - b.y || a.x - b.x; });
+    coda.forEach(function(r){ scopri(r, false); });
+    prima = ora;
+    if (coda.length) avanti();
+    else if (ora.length){ var u = ora[ora.length - 1]; metti(u, u.pezzi.length); cursore.classList.remove("scrive"); }
+    else cursore.remove();
+  }
+
+  new MutationObserver(aggiorna).observe(svg, {subtree:true, attributes:true, attributeFilter:["class"]});
+  aggiorna();
+})();
+</script><!--/TERMINALE-->
 <script>/*miniature-schemi-js*/(function(){try{
  var svg = document.getElementById("svg"), stage = document.querySelector(".stage");
  var snum = document.getElementById("snum"), nav = document.getElementById("scenes");
